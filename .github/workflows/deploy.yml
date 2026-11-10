@@ -1,0 +1,78 @@
+# This workflow will build and deploy firmware
+
+name: Build and Deploy Zahradnik Firmware
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'software/zahradnik/**'
+  workflow_dispatch:
+
+jobs:
+
+  test:
+    uses: ./.github/workflows/test.yml
+
+
+  build-deploy:
+    needs: test
+  
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-firmware
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: software/zahradnik
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0              # all commits -> correct count (not shallow)
+          filter: blob:none           # ...but no old file contents
+          sparse-checkout: software/zahradnik
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Build a binary and manifest
+        env:
+          NOTE: ${{ vars.NOTE }}
+        run: make release FW_BASE_URL="${{ vars.FW_URL_BASE }}"
+
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Copy the binary to the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
+            DEPLOY_PATH="$DEPLOY_PATH" bash -s <<'EOF'
+            mkdir -p "$DEPLOY_PATH/firmware/zahradnik"
+          EOF
+          scp -i ~/.ssh/id_deploy -P "$SSH_PORT" build/zahradnik.bin "$VPS_USER@$VPS_HOST:$DEPLOY_PATH/firmware/zahradnik/zahradnik.bin.tmp"
+          scp -i ~/.ssh/id_deploy -P "$SSH_PORT" build/manifest.json "$VPS_USER@$VPS_HOST:$DEPLOY_PATH/firmware/zahradnik/manifest.json.tmp"
+          ssh -i ~/.ssh/id_deploy -p "$SSH_PORT" -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
+            DEPLOY_PATH="$DEPLOY_PATH" bash -s <<'EOF'
+          set -euo pipefail
+          mv "$DEPLOY_PATH/firmware/zahradnik/zahradnik.bin.tmp" "$DEPLOY_PATH/firmware/zahradnik/zahradnik.bin"
+          mv "$DEPLOY_PATH/firmware/zahradnik/manifest.json.tmp" "$DEPLOY_PATH/firmware/zahradnik/manifest.json"
+          EOF
+          
+          
+          
+          
+    

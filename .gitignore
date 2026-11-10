@@ -3,3 +3,6 @@ temporary/
 .history
 .history/
 *.lck
+
+apiconfig.h
+build/
