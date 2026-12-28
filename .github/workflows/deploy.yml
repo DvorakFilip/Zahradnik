@@ -38,8 +38,8 @@ jobs:
 
       - name: Build a binary and manifest
         env:
-          NOTE: ${{ vars.NOTE }}
-        run: make release FW_BASE_URL="${{ vars.FW_URL_BASE }}"
+          NOTE: ${{ secrets.NOTE }}
+        run: make release FW_BASE_URL="${{ secrets.FW_URL_BASE }}"
 
       - name: Configure SSH
         env:
@@ -57,7 +57,7 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
           # An empty DEPLOY_PATH would deploy to /firmware/zahradnik on the VPS
           : "${DEPLOY_PATH:?DEPLOY_PATH is not set}"
